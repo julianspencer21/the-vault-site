@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { rsi, sma, resample, bullishDivergences, supportZones, macroFib } from '../shared/ta.js';
+import { technicals, gradeSwing, gradeLong, swingEligible, SWING_GRADES, LONG_GRADES } from '../shared/grade.js';
+import { runBacktest, STRATEGIES, dcaSim } from '../shared/backtest.js';
+import { journalStats, importTrades, propStatus, tradePnl } from '../shared/journal.js';
+import * as demo from '../server/demo.js';
+import { parseRss } from '../server/news.js';
+import { mergeLive } from '../server/data.js';
+
+const bar = (i, c, w = 0.5) => ({ t: 1.5e9 + i * 86400, o: c, h: c + w, l: c - w, c, v: 1 });
+
+test('Wilder RSI matches the published StockCharts reference series', () => {
+  const v = [44.3389, 44.0902, 44.1497, 43.6124, 44.3278, 44.8264, 45.0955, 45.4245, 45.8433, 46.0826, 45.8931, 46.0328, 45.614, 46.282, 46.282, 46.0028, 46.0328, 46.4116, 46.2222, 45.6439];
+  const r = rsi(v);
+  assert.equal(r[13], null);
+  assert.ok(Math.abs(r[14] - 70.53) < 0.1, String(r[14]));
+  assert.ok(Math.abs(r[19] - 57.97) < 0.15, String(r[19]));
+});
+test('SMA and weekly/monthly resampling', () => {
+  assert.deepEqual(sma([1, 2, 3, 4], 2), [null, 1.5, 2.5, 3.5]);
+  const mon = Date.UTC(2024, 0, 1) / 1000; // a Monday
+  const d = Array.from({ length: 10 }, (_, i) => ({ t: mon + (i + (i > 4 ? 2 : 0)) * 86400, o: i, h: i + 1, l: i - 1, c: i, v: 1 }));
+  const w = resample(d, '1wk');
+  assert.equal(w.length, 2);
+  assert.deepEqual([w[0].t, w[0].o, w[0].h, w[0].l, w[0].c, w[0].v], [mon, 0, 5, -1, 4, 5]);
+  assert.equal(resample(d, '1mo').length, 1);
+});
+const divergent = () => {
+  // Hard selloff to a low, bounce, then a slow drift to a marginal new low: momentum improves.
+  const c = Array.from({ length: 30 }, (_, i) => 100 + Math.sin(i) * 0.6);
+  for (let i = 1; i <= 8; i++) c.push(100 - i * 4);
+  for (let i = 1; i <= 8; i++) c.push(68 + i * 1.6);
+  for (let i = 1; i <= 16; i++) c.push(80.8 - i * 0.86);
+  for (let i = 1; i <= 6; i++) c.push(67.04 + i * 1.2);
+  return c.map((x, i) => bar(i, x));
+};
+test('bullish divergence is found and only becomes known after confirmation', () => {
+  const b = divergent(), r = rsi(b.map((x) => x.c)), d = bullishDivergences(b, r);
+  assert.ok(d.length >= 1);
+  const x = d.at(-1);
+  assert.ok(x.p2 <= x.p1 * 1.005 && x.r2 > x.r1 && x.confirmed === x.i2 + 2);
+  const cut = b.slice(0, x.confirmed);
+  assert.equal(bullishDivergences(cut, r.slice(0, x.confirmed)).filter((y) => y.i2 === x.i2).length, 0);
+});
+test('no divergence in a steady decline', () => {
+  const b = Array.from({ length: 120 }, (_, i) => bar(i, 200 - i + Math.sin(i / 3) * 2)), r = rsi(b.map((x) => x.c));
+  assert.equal(bullishDivergences(b, r).filter((d) => d.r2 <= d.r1).length, 0);
+});
+test('support zones need two touches; fib spans the macro leg', () => {
+  const w = Array.from({ length: 200 }, (_, i) => bar(i * 7, 100 + 20 * Math.sin(i / 8)));
+  assert.ok(supportZones(w).every((z) => z.touches >= 2));
+  const up = Array.from({ length: 150 }, (_, i) => bar(i * 7, 50 + i)), f = macroFib(up);
+  assert.equal(f.high, 199.5); assert.equal(f.low, 49.5);
+  assert.equal(f.levels.find((l) => l.r === 0.5).price, 124.5);
+});
+
+const tf = (r, div = null, vs200 = 40) => ({ rsi: r, rsiLow: r, vs200, divergence: div });
+const D = { p1: 10, p2: 9, r1: 25, r2: 33 };
+const snap = (o) => ({ price: 50, ath: 110, drawdown: -55, tf: { '1d': tf(28, D), '1wk': tf(27, D), '1mo': tf(33) }, support: { low: 48, high: 51, touches: 5, dist: 0 }, nearFib: { r: 0.618, price: 50, dist: 0 }, ...o });
+test('swing grading: textbook setup is A+, bad setup is D-range, never F', () => {
+  const best = gradeSwing(snap({}));
+  assert.equal(best.grade, 'A+'); assert.equal(best.flag, 'hard');
+  assert.equal(best.criteria.reduce((a, c) => a + c.max, 0), 100);
+  const bad = gradeSwing(snap({ drawdown: -3, tf: { '1d': tf(62), '1wk': tf(66), '1mo': tf(70) }, support: null, nearFib: null }));
+  assert.equal(bad.grade[0], 'D'); assert.equal(bad.flag, null);
+  assert.ok(!SWING_GRADES.some((g) => g.startsWith('F')) && SWING_GRADES.length === 12);
+});
+test('swing caps: shallow drawdown cannot reach the B range', () => {
+  assert.equal(gradeSwing(snap({ drawdown: -35 })).grade, 'C+');
+  assert.equal(gradeSwing(snap({ drawdown: -10 })).grade, 'D+');
+});
+test('$20B and profitability gate', () => {
+  assert.equal(swingEligible({ marketCap: 19.9e9, netIncome: 1 }).ok, false);
+  assert.equal(swingEligible({ marketCap: 20e9, netIncome: 1 }).ok, true);
+  assert.equal(swingEligible({ marketCap: 50e9, netIncome: -1, freeCashflow: -1 }).ok, false);
+});
+test('long-term grade is a plain letter, NR when data is thin', () => {
+  const f = { sector: 'Technology', marketCap: 1e12, revenue: 2e11, revenueGrowth: 0.2, earningsGrowth: 0.25, revenueCagr: 0.15, operatingMargin: 0.35, roe: 0.4, profitMargin: 0.28, freeCashflow: 5e10, ebitda: 8e10, totalDebt: 2e10, cash: 5e10, currentRatio: 2, forwardPE: 20, peg: 1.2 };
+  assert.equal(gradeLong(f, snap({})).grade, 'A');
+  const poor = { ...f, revenueGrowth: -0.1, earningsGrowth: -0.4, revenueCagr: -0.02, operatingMargin: 0.02, roe: 0.01, profitMargin: 0.01, freeCashflow: -1e9, totalDebt: 5e11, currentRatio: 0.5, forwardPE: -5, peg: null };
+  assert.equal(gradeLong(poor, null).grade, 'F');
+  assert.equal(gradeLong({ sector: '' }, null).grade, 'NR');
+  assert.ok(LONG_GRADES.every((g) => g.length === 1));
+});
+test('technicals run over a full simulated history', async () => {
+  const t = technicals(await demo.history('NKE'));
+  assert.ok(t.drawdown <= 0 && t.ath >= t.price && t.tf['1mo'].rsi != null && t.spark.length === 52);
+});
+
+test('backtests fill at the next open, never look ahead, and gap stops fill at the open', async () => {
+  const bars = await demo.history('AMD');
+  for (const k of Object.keys(STRATEGIES)) {
+    const full = runBacktest(bars, k), cut = runBacktest(bars.slice(0, 2000), k);
+    const end = bars[1999].t, a = full.trades.filter((t) => t.exitT <= end);
+    assert.deepEqual(a, cut.trades.filter((t) => t.exitT <= end), `${k} changed when future bars were added`);
+    for (const t of full.trades) assert.ok(t.exitT >= t.entryT);
+  }
+  // Buys at 100 after the breakout; gap down through a 10% stop fills at the open of 80.
+  const b = [...Array.from({ length: 60 }, (_, i) => bar(i, 100 + i * 0.01)), bar(60, 101), { t: 1.5e9 + 61 * 86400, o: 80, h: 81, l: 79, c: 80, v: 1 }];
+  const r = runBacktest(b, 'breakout', { stop: 10, costBps: 0 });
+  assert.equal(r.trades.at(-1).exit, 80); assert.equal(r.trades.at(-1).reason, 'Stop');
+});
+test('DCA simulation conserves cash', async () => {
+  const m = resample(await demo.history('KO'), '1mo'), r = dcaSim(m, () => null, { amount: 100 });
+  assert.ok(Math.abs(r.smart.spent + r.smart.cash - r.contributed) < 1e-6);
+  assert.equal(r.plain.spent, r.contributed);
+});
+
+const T = (o) => ({ symbol: 'A', side: 'long', qty: 10, entry: 10, exit: 12, opened: '2024-01-02T10:00', closed: '2024-01-03T10:00', account: 'P', ...o });
+test('journal P&L and stats', () => {
+  assert.equal(tradePnl(T({ fees: 1 })), 19);
+  assert.equal(tradePnl(T({ side: 'short' })), -20);
+  assert.equal(tradePnl(T({ exit: null })), null);
+  const s = journalStats([T({}), T({ exit: 9 }), T({ exit: null })]);
+  assert.deepEqual([s.net, s.winRate, s.profitFactor, s.open, s.maxDD], [10, 50, 2, 1, -10]);
+});
+test('CSV import: round trips, futures multiplier, and raw fills paired FIFO', () => {
+  const a = importTrades('Symbol,Side,Qty,Entry Price,Exit Price,Entry Date,Exit Date,PnL\nES,Short,2,"5,000",4990,2024-01-02,2024-01-02,1000\n').trades[0];
+  assert.equal(a.multiplier, 50); assert.equal(tradePnl(a), 1000);
+  const f = importTrades('symbol,side,qty,price,time,fees\nXYZ,buy,100,10,2024-01-02 10:00,1\nXYZ,buy,100,11,2024-01-03 10:00,1\nXYZ,sell,150,12,2024-01-04 10:00,3\n').trades;
+  assert.deepEqual(f.map((t) => [t.qty, t.entry, t.exit]), [[100, 10, 12], [50, 11, 12], [50, 11, null]]);
+  assert.ok(Math.abs(f.reduce((x, t) => x + t.fees, 0) - 5) < 1e-6);
+  assert.match(importTrades('foo,bar\n1,2').error, /Missing column/);
+});
+test('prop firm rules: trailing drawdown and daily loss', () => {
+  const acct = { name: 'P', size: 1000, target: 100, maxLoss: 50, dailyLoss: 40, trailing: true };
+  const day = (d, p) => T({ exit: 10 + p / 10, closed: `2024-01-0${d}T10:00` });
+  assert.equal(propStatus(acct, [day(1, 60), day(2, 45)]).passed, true);
+  assert.match(propStatus(acct, [day(1, 60), day(2, -30), day(3, -30)]).breached, /Maximum loss/);
+  assert.match(propStatus(acct, [day(1, -41)]).breached, /Daily loss/);
+});
+test('RSS parsing decodes entities and drops non-http links', () => {
+  const x = parseRss('<item><title><![CDATA[A &amp; B]]></title><link>https://x.com/a</link><pubDate>Tue, 02 Jan 2024 10:00:00 GMT</pubDate></item><item><title>bad</title><link>javascript:alert(1)</link><pubDate>Tue, 02 Jan 2024 10:00:00 GMT</pubDate></item>', 'S', 'Top');
+  assert.equal(x.length, 1); assert.equal(x[0].title, 'A & B');
+});
+test('live price merges into the current session and skips unadjusted splits', () => {
+  const d = Date.UTC(2024, 0, 2) / 1000, bars = [{ t: d, o: 10, h: 11, l: 9, c: 10, v: 1 }];
+  assert.equal(mergeLive(bars, { price: 12, t: d + 60000, prev: 9 }).at(-1).h, 12);
+  assert.equal(mergeLive(bars, { price: 12, t: d + 86400 + 60000, prev: 10 }).length, 2);
+  assert.equal(mergeLive(bars, { price: 1.2, t: d + 86400 + 60000, prev: 1 }).length, 1);
+});
