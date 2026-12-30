@@ -178,7 +178,7 @@ export function supportZones(weekly, { left = 4, right = 4, width = 0.05, exclud
 export function nearestSupport(zones, price) {
   let best = null;
   for (const z of zones) {
-    if (price < z.low * 0.95 || price > z.high * 1.1) continue;
+    if (price < z.low * 0.99 || price > z.high * 1.1) continue;
     const dist = price > z.high ? price / z.high - 1 : price < z.low ? price / z.low - 1 : 0;
     const score = Math.min(z.touches, 6) - Math.abs(dist) * 40;
     if (!best || score > best.score) best = { ...z, dist, score };

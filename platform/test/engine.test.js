@@ -140,3 +140,11 @@ test('live price merges into the current session and skips unadjusted splits', (
   assert.equal(mergeLive(bars, { price: 12, t: d + 86400 + 60000, prev: 10 }).length, 2);
   assert.equal(mergeLive(bars, { price: 1.2, t: d + 86400 + 60000, prev: 1 }).length, 1);
 });
+
+test('a level price has broken below is not support', async () => {
+  const { nearestSupport } = await import('../shared/ta.js');
+  const zones = [{ low: 100, high: 104, touches: 5 }];
+  assert.ok(nearestSupport(zones, 102));
+  assert.ok(nearestSupport(zones, 99.5), 'a small undercut still counts');
+  assert.equal(nearestSupport(zones, 97), null);
+});
