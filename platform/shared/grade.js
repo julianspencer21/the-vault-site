@@ -124,6 +124,7 @@ export function gradeSwing(t) {
 
 /** Quality gate for the swing scanner: large, and a real business making money. */
 export function swingEligible(f) {
+  if (f?.type && f.type !== 'EQUITY') return { ok: false, why: 'This is not a company' };
   const cap = f?.marketCap;
   if (!cap || cap < SWING_MIN_CAP) return { ok: false, why: 'Market cap under $20B' };
   const pos = [f.netIncome, f.operatingCashflow, f.freeCashflow].filter((x) => x != null);
