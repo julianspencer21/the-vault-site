@@ -12,7 +12,7 @@ npm test
 
 Needs Node 22.13 or newer. No keys are required. See `.env.example` for Google sign-in, Vault AI and the X feed.
 
-The first start downloads full price history for roughly 600-900 companies and takes about 10-20 minutes. S&P 500 and Nasdaq 100 names go first and appear as they are graded. After that it refreshes twice a day and re-grades on live prices during market hours.
+The first start downloads full price history for roughly 700 companies and takes about 10-20 minutes. S&P 500 and Nasdaq 100 names go first and appear as they are graded. After that it refreshes twice a day and re-grades on live prices during market hours.
 
 ## Hosting
 
@@ -34,6 +34,8 @@ This needs a host that runs a Node server with a persistent disk (Render, Railwa
 | `public/` | Frontend, no build step |
 
 `shared/` runs in both the server and the browser, so the scanner, stock page and backtester always agree.
+
+If the server sits behind a corporate proxy, start it with `NODE_USE_ENV_PROXY=1`.
 
 ## Before charging money
 

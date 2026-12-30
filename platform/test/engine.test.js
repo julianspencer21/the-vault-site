@@ -148,3 +148,24 @@ test('a level price has broken below is not support', async () => {
   assert.ok(nearestSupport(zones, 99.5), 'a small undercut still counts');
   assert.equal(nearestSupport(zones, 97), null);
 });
+
+test('a Fibonacci level far from price is not reported as nearby', async () => {
+  const { nearestFib } = await import('../shared/ta.js');
+  const fib = { levels: [{ r: 0.5, price: 100 }, { r: 0.886, price: 64.5 }] };
+  assert.equal(nearestFib(fib, 33.4), null);
+  assert.equal(nearestFib(fib, 98).r, 0.5);
+});
+
+test('market clock follows New York hours', async () => {
+  const { clockOpen } = await import('../server/data.js');
+  assert.equal(clockOpen(new Date('2026-12-30T01:20:00Z')), false, '8:20 PM Tuesday');
+  assert.equal(clockOpen(new Date('2026-12-30T15:00:00Z')), true, '10 AM Wednesday');
+  assert.equal(clockOpen(new Date('2026-07-01T13:35:00Z')), true, 'daylight time');
+  assert.equal(clockOpen(new Date('2027-01-02T16:00:00Z')), false, 'Saturday');
+});
+
+test('thin-margin industries are not graded against software margins', () => {
+  const f = { sector: 'Consumer Defensive', revenue: 100, revenueGrowth: 0.12, earningsGrowth: 0.2, revenueCagr: 0.09, operatingMargin: 0.065, profitMargin: 0.035, roe: 0.3, freeCashflow: 5, ebitda: 8, totalDebt: 2, cash: 5, currentRatio: 1.2, forwardPE: 30, peg: 2, marketCap: 200 };
+  const grocer = gradeLong({ ...f, industry: 'Discount Stores' }, null), software = gradeLong({ ...f, industry: 'Software - Application' }, null);
+  assert.ok(grocer.score >= software.score + 20);
+});

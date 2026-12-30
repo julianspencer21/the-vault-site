@@ -102,7 +102,7 @@ export function gradeSwing(t) {
   const f = t.nearFib;
   const near = f && Math.abs(f.dist) <= 5, key = f && [0.5, 0.618, 0.786].includes(f.r);
   add('fib', 'Fibonacci confluence', near ? (key ? 10 : 6) * (Math.abs(f.dist) <= 3 ? 1 : 0.7) : 0, 10,
-    f ? `${pct(f.dist)} from the ${f.r} level at ${usd(f.price)}` : 'No clear macro leg');
+    f ? `${pct(f.dist)} from the ${f.r} level at ${usd(f.price)}` : t.fib ? 'No level within 15% of price' : 'No clear macro leg');
 
   let score = crit.reduce((a, c) => a + c.points, 0);
   const caps = [];
@@ -132,6 +132,7 @@ export function swingEligible(f) {
   return { ok: true };
 }
 
+const THIN_MARGIN = /discount stores|department stores|grocery|food distribution|medical distribution|electronics & computer distribution|industrial distribution|healthcare plans|pharmaceutical retailers|auto & truck dealerships|internet retail|specialty retail|home improvement/i;
 const p100 = (x) => (x == null ? null : x * 100);
 /**
  * Long-term accumulation grade, A to F with no plus or minus.
@@ -141,6 +142,8 @@ export function gradeLong(f, t) {
   if (!f) return null;
   const crit = [];
   const fin = /financ/i.test(f.sector || '');
+  // Grocers, distributors and insurers earn thin margins by design, so they get their own targets.
+  const thin = THIN_MARGIN.test(f.industry || '');
   // `good` earns full points, `ok` earns half, in whichever direction is better.
   const add = (group, label, v, good, ok, max, fmt) => {
     if (v == null || !Number.isFinite(v)) return crit.push({ group, label, points: null, max, detail: 'Not reported' });
@@ -154,11 +157,11 @@ export function gradeLong(f, t) {
   add('Growth', 'Revenue growth (YoY)', p100(f.revenueGrowth), 10, 4, 10, P);
   add('Growth', 'Earnings growth (YoY)', p100(f.earningsGrowth), 10, 0, 8, P);
   add('Growth', '3-year revenue CAGR', p100(f.revenueCagr), 8, 3, 7, P);
-  add('Profitability', 'Operating margin', p100(f.operatingMargin), 20, 10, 10, P);
+  add('Profitability', 'Operating margin', p100(f.operatingMargin), thin ? 6 : 20, thin ? 3 : 10, 10, P);
   add('Profitability', 'Return on equity', p100(f.roe), 15, 8, 8, P);
-  add('Profitability', 'Net margin', p100(f.profitMargin), 12, 5, 7, P);
+  add('Profitability', 'Net margin', p100(f.profitMargin), thin ? 3 : 12, thin ? 1.5 : 5, 7, P);
   if (!fin) {
-    add('Financial health', 'Free cash flow margin', f.freeCashflow != null && f.revenue ? (f.freeCashflow / f.revenue) * 100 : null, 12, 3, 9, P);
+    add('Financial health', 'Free cash flow margin', f.freeCashflow != null && f.revenue ? (f.freeCashflow / f.revenue) * 100 : null, thin ? 4 : 12, thin ? 1.5 : 3, 9, P);
     add('Financial health', 'Net debt / EBITDA', f.ebitda > 0 && f.totalDebt != null ? (f.totalDebt - (f.cash || 0)) / f.ebitda : null, 1.5, 3.5, 8, X);
     add('Financial health', 'Current ratio', f.currentRatio, 1.2, 0.8, 3, X);
   }

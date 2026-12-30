@@ -59,16 +59,20 @@ const persist = () => cacheSet('scan', { finished: scan.finished, rows: [...rows
 async function fullScan() {
   if (scan.running) return;
   Object.assign(scan, { running: true, done: 0, failed: 0, total: universe.length });
-  let streak = 0;
+  let streak = 0, next = 0;
   // Index members first so the scanner is useful within a minute of a cold start.
-  for (const s of universe) {
-    try { await refreshOne(s); streak = 0; }
-    catch { scan.failed++; streak++; if (streak >= 5) await sleep(Math.min(300e3, 2 ** (streak - 5) * 5000)); }
-    scan.done++;
-    if (scan.done % 60 === 0) persist();
-    if (streak >= 15) break; // provider is down; the hourly tick retries
-    await sleep(config.demo ? 0 : config.scanDelayMs);
-  }
+  // Stops after 15 failures in a row: the provider is down and the hourly tick retries.
+  const work = async () => {
+    while (next < universe.length && streak < 15) {
+      const symbol = universe[next++];
+      try { await refreshOne(symbol); streak = 0; }
+      catch { scan.failed++; streak++; if (streak >= 5) await sleep(Math.min(300e3, 2 ** (streak - 5) * 5000)); }
+      scan.done++;
+      if (scan.done % 60 === 0) persist();
+      await sleep(config.demo ? 0 : config.scanDelayMs);
+    }
+  };
+  await Promise.all(Array.from({ length: config.demo ? 1 : 3 }, work));
   scan.running = false;
   if (scan.failed < scan.total / 2) scan.finished = Date.now();
   persist();
@@ -94,8 +98,8 @@ async function rollingRegrade() {
 }
 async function quoteLoop() {
   for (;;) {
-    try { await getQuotes(universe, 30e3); } catch { /* recorded in health */ }
-    await sleep(marketOpen() ? 60e3 : 600e3);
+    try { await getQuotes(['SPY', ...universe], 30e3); } catch { /* recorded in health */ }
+    await sleep(marketOpen() ? 60e3 : 180e3);
   }
 }
 

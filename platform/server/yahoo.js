@@ -66,7 +66,7 @@ export async function fundamentals(symbol) {
     trailingPE: num(d.trailingPE), forwardPE: num(d.forwardPE ?? k.forwardPE), peg: num(k.pegRatio), ps: num(d.priceToSalesTrailing12Months), pb: num(k.priceToBook), evEbitda: num(k.enterpriseToEbitda),
     revenue: num(f.totalRevenue), revenueGrowth: num(f.revenueGrowth), earningsGrowth: num(f.earningsGrowth), revenueCagr: base > 0 && latest?.revenue > 0 ? (latest.revenue / base) ** (1 / 3) - 1 : null,
     grossMargin: num(f.grossMargins), operatingMargin: num(f.operatingMargins), profitMargin: num(f.profitMargins), roe: num(f.returnOnEquity), roa: num(f.returnOnAssets),
-    ebitda: num(f.ebitda), totalDebt: num(f.totalDebt), cash: num(f.totalCash), currentRatio: num(f.currentRatio), debtToEquity: num(f.debtToEquity), operatingCashflow: num(f.operatingCashflow), freeCashflow: num(f.freeCashflow),
+    ebitda: num(f.ebitda), totalDebt: num(f.totalDebt), cash: num(f.totalCash), currentRatio: num(f.currentRatio), debtToEquity: num(f.debtToEquity), operatingCashflow: num(f.operatingCashflow), freeCashflow: num(f.freeCashflow) ?? latest?.fcf ?? null,
     netIncome: num(k.netIncomeToCommon), eps: num(k.trailingEps), beta: num(d.beta ?? k.beta), dividendYield: num(d.dividendYield), payout: num(d.payoutRatio), shortFloat: num(k.shortPercentOfFloat),
     target: num(f.targetMeanPrice), targetHigh: num(f.targetHighPrice), targetLow: num(f.targetLowPrice), analysts: num(f.numberOfAnalystOpinions), rating: f.recommendationKey || null,
     ratings: trend && { strongBuy: trend.strongBuy, buy: trend.buy, hold: trend.hold, sell: trend.sell, strongSell: trend.strongSell },

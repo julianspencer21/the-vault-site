@@ -34,7 +34,13 @@ export async function getQuotes(symbols, maxAge = 5000) {
   return symbols.map((s) => quoteMap.get(s)).filter(Boolean);
 }
 /** The market is trading, judged from the exchange's own state on SPY. */
-export const marketOpen = () => (quoteMap.get('SPY')?.state ?? 'REGULAR') === 'REGULAR';
+const nyClock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** Regular-session hours by the clock. Only used until SPY's quote reports the real state, which also knows holidays. */
+export function clockOpen(d = new Date()) {
+  const p = Object.fromEntries(nyClock.formatToParts(d).map((x) => [x.type, x.value])), m = p.hour * 60 + Number(p.minute);
+  return !['Sat', 'Sun'].includes(p.weekday) && m >= 570 && m < 960;
+}
+export const marketOpen = () => { const spy = quoteMap.get('SPY'), s = Date.now() - (spy?.at || 0) < 15 * 60e3 && spy.state; return s ? s === 'REGULAR' : clockOpen(); };
 
 /** Full daily history, refreshed when the stored copy predates the latest session, with the live price merged into the last bar. */
 export async function getDaily(symbol, { maxAge = 6 * 3600e3 } = {}) {

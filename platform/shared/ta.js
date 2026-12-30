@@ -206,5 +206,5 @@ export function nearestFib(fib, price) {
     const dist = price / l.price - 1;
     if (!best || Math.abs(dist) < Math.abs(best.dist)) best = { ...l, dist };
   }
-  return best;
+  return best && Math.abs(best.dist) <= 0.15 ? best : null;
 }
