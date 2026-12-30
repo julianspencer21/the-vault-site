@@ -9,7 +9,7 @@ const TONE = { A: '#3ddc6a', B: '#6cb8ff', C: '#ffb547', D: '#ff8f63', F: '#ff6f
 const NAMES = { swing: 'Swing grade', short: 'Short grade', long: 'Long-term grade' };
 const rgba = (h, a) => `rgba(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join()},${a})`;
 let logo;
-const loadLogo = () => (logo ??= new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = '/logo.png'; }));
+const loadLogo = () => (logo ??= new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = '/logo.svg'; }));
 
 function text(c, s, x, y, { size = 24, w = 500, color = C.ink, align = 'left', max, mono, wide } = {}) {
   const font = () => { c.font = `${w} ${size}px ${mono ? '"JetBrains Mono"' : 'Archivo'}, sans-serif`; c.fontStretch = wide ? 'semi-expanded' : 'normal'; };
@@ -55,8 +55,8 @@ export async function drawCard(canvas, d, kind) {
   c.fillStyle = C.bg; c.fillRect(0, 0, W, H);
   const glow = c.createRadialGradient(cx, cy, 0, cx, cy, 900); glow.addColorStop(0, rgba(hue, 0.2)); glow.addColorStop(0.35, rgba(hue, 0.07)); glow.addColorStop(1, rgba(hue, 0)); c.fillStyle = glow; c.fillRect(0, 0, W, H);
   for (let r = 260, i = 0; r < 1500; r += 74, i++) { c.strokeStyle = rgba(hue, Math.max(0.012, 0.085 - i * 0.007)); c.lineWidth = 1; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.stroke(); }
-  if (img) c.drawImage(img, 60, 40, 64, 64);
-  text(c, 'VaultScope', 138, 84, { size: 34, w: 780, wide: true });
+  if (img) c.drawImage(img, 56, 36, 94, 77);
+  text(c, 'VaultScope', 164, 86, { size: 34, w: 780, wide: true });
   text(c, `Prices as of ${new Date((q?.t || hist.at(-1).t) * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })}`, 1540, 80, { size: 21, color: C.ink3, align: 'right' });
   dial(c, cx, cy, 208, g.grade, g.score);
   text(c, NAMES[kind], cx, 690, { size: 30, w: 700, align: 'center' });

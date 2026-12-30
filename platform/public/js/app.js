@@ -15,7 +15,7 @@ const NAV = [
 const ROUTES = { stock: ['Stock', R.stock], terms: ['Terms', A.terms], privacy: ['Privacy', A.privacy] };
 for (const [, items] of NAV) for (const [k, , l, v] of items) ROUTES[k] = [l, v];
 
-set($('#side'), html`<a class="brand" href="#/dashboard"><img src="/logo.png" alt="" width="34" height="34">VaultScope</a>${NAV.map(([g, items]) => html`<div class="navg">${g ? html`<span>${g}</span>` : ''}${items.map(([k, i, l]) => html`<a href="#/${k}" data-nav="${k}">${icon(i)}${l}</a>`)}</div>`)}`);
+set($('#side'), html`<a class="brand" href="#/dashboard"><img src="/logo.svg" alt="" width="46" height="38">VaultScope</a>${NAV.map(([g, items]) => html`<div class="navg">${g ? html`<span>${g}</span>` : ''}${items.map(([k, i, l]) => html`<a href="#/${k}" data-nav="${k}">${icon(i)}${l}</a>`)}</div>`)}`);
 
 let clean = null, seq = 0;
 async function route() {
