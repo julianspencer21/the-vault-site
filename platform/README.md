@@ -1,6 +1,6 @@
-# The Vault platform
+# VaultScope
 
-Swing scanner, long-term grades, charting, portfolio, journal, backtester, trade replay, alerts bot and AI analyst.
+The Vault's research platform: swing, short and long-term grades, setup scanner, trade plans, share cards, charting, portfolio, journal, backtester, trade replay, alerts bot and AI analyst.
 
 ```bash
 cd platform
@@ -14,9 +14,20 @@ Needs Node 22.13 or newer. No keys are required. See `.env.example` for Google s
 
 The first start downloads full price history for roughly 700 companies and takes about 10-20 minutes. S&P 500 and Nasdaq 100 names go first and appear as they are graded. After that it refreshes twice a day and re-grades on live prices during market hours.
 
-## Hosting
+## Put it on Railway
 
-This needs a host that runs a Node server with a persistent disk (Render, Railway, Fly.io or a VPS). GitHub Pages cannot run it. A `Dockerfile` is included: mount a volume at `/data`, set `PUBLIC_URL`, `APP_SECRET` and `TRUST_PROXY=1`. Run one instance: the database is SQLite on that disk.
+`railway.json` in the repository root already tells Railway how to build and check the app. You only click:
+
+1. Railway, **New Project**, **Deploy from GitHub repo**, pick `the-vault-site`. Leave Root Directory empty.
+2. In the service's **Settings**, under Source, set the branch that holds this folder. The first build fails if the branch has no `platform/` folder.
+3. Attach a **Volume** to the service with mount path `/data`. Accounts, journals and price history live there. Without it they are erased on every deploy, and Settings, Data status says so.
+4. **Settings, Networking, Generate Domain**. If it asks for a port, use the one shown in the deploy log. Redeploy once so the app learns its address.
+
+Optional, under **Variables**: `GOOGLE_CLIENT_ID` (add your Railway address as an authorised JavaScript origin), `ANTHROPIC_API_KEY` for Vault AI, `DISCORD_INVITE_URL`. With a custom domain, also set `PUBLIC_URL=https://your-domain`.
+
+Keep it at one instance: the database is SQLite on that volume. Any other host with a persistent disk works too. GitHub Pages cannot run it.
+
+If Yahoo limits the server's address, prices and grades fall back to its public chart and statement data. Pages keep working, but analyst targets, insider trades and some ratios are missing until it recovers.
 
 ## How it fits together
 
@@ -24,6 +35,7 @@ This needs a host that runs a Node server with a persistent disk (Render, Railwa
 |---|---|
 | `shared/ta.js` | RSI, MAs, MACD, pivots, bullish divergence, support zones, macro Fibonacci |
 | `shared/grade.js` | Swing grade (A+ to D-) and long-term grade (A to F). **Tune the criteria here** |
+| `shared/setups.js` | Short grade, named setups, trade plans, position size |
 | `shared/backtest.js` | Strategies, backtest engine, DCA optimizer |
 | `shared/journal.js` | Trade stats, CSV import, prop-firm rules |
 | `server/yahoo.js` | Market data provider. Swap this file to change data source |
@@ -31,6 +43,7 @@ This needs a host that runs a Node server with a persistent disk (Render, Railwa
 | `server/scanner.js` | Universe, daily scan, rolling live re-grade |
 | `server/alerts.js` | The bot: alert rules, new-setup announcements, Discord webhook |
 | `server/ai.js` | Vault AI |
+| `public/js/card.js` | The share card |
 | `public/` | Frontend, no build step |
 
 `shared/` runs in both the server and the browser, so the scanner, stock page and backtester always agree.
@@ -43,6 +56,7 @@ Quotes and fundamentals come from Yahoo Finance's unofficial endpoints. They are
 
 ## Known limits
 
+- The grades are unproven. On 7,529 past readings across 145 companies, higher grades did not reliably beat lower ones. "How grading works" in the app gives the numbers.
 - Password accounts have no email reset, because no mail provider is configured. Google sign-in avoids this.
 - Broker sync supports Alpaca, read-only. Other brokers and prop firms use CSV import.
 - The Alpaca, Google, X API and Anthropic integrations need your own keys.

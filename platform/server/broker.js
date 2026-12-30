@@ -1,4 +1,4 @@
-// Read-only Alpaca connection. The Vault never places orders.
+// Read-only Alpaca connection. VaultScope never places orders.
 import { HttpError } from './auth.js';
 import { getSecret, putSecret, q } from './db.js';
 import { pairFills } from '../shared/journal.js';

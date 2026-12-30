@@ -169,3 +169,33 @@ test('thin-margin industries are not graded against software margins', () => {
   const grocer = gradeLong({ ...f, industry: 'Discount Stores' }, null), software = gradeLong({ ...f, industry: 'Software - Application' }, null);
   assert.ok(grocer.score >= software.score + 20);
 });
+
+test('short grade rewards a failing rally and refuses oversold stocks', async () => {
+  const { gradeShort } = await import('../shared/grade.js');
+  const { tradePlan, positionSize, bearishDivergence } = await import('../shared/setups.js');
+  // Two years down, then a bounce back towards the falling average.
+  const bars = []; let p = 200;
+  const push = (k) => { const o = p; p *= k; bars.push({ t: 1.6e9 + bars.length * 86400, o, h: Math.max(o, p) * 1.004, l: Math.min(o, p) * 0.996, c: p, v: 1e6 }); };
+  for (let i = 0; i < 480; i++) push(i % 9 < 4 ? 1.006 : 0.992);
+  const washed = gradeShort(technicals([...bars, ...Array.from({ length: 12 }, (_, i) => ({ ...bars.at(-1), t: bars.at(-1).t + (i + 1) * 86400, o: p * 0.97 ** i, h: p * 0.97 ** i, l: p * 0.97 ** (i + 1), c: p * 0.97 ** (i + 1) }))]));
+  for (let i = 0; i < 9; i++) push(1.011);
+  const t = technicals(bars), s = gradeShort(t);
+  assert.ok(s.score > washed.score, 'a bounce is a better short than a washed-out low');
+  assert.ok(washed.grade.startsWith('D') && washed.caps.length);
+  const up = gradeShort(technicals(Array.from({ length: 500 }, (_, i) => { const c = 50 * 1.002 ** i * (1 + Math.sin(i / 6) * 0.02); return { t: 1.6e9 + i * 86400, o: c, h: c * 1.01, l: c * 0.99, c, v: 1e6 }; })));
+  assert.ok(up.score <= 50);
+  for (const side of ['long', 'short']) {
+    const plan = tradePlan(t, side), k = side === 'long' ? 1 : -1;
+    assert.ok((plan.entry - plan.stop) * k > 0 && plan.riskPct <= 15.1);
+    for (const x of plan.targets) assert.ok((x.price - plan.entry) * k > 0 && x.rr > 0);
+  }
+  assert.deepEqual(positionSize({ account: 25000, risk: 1, entry: 100, stop: 95 }), { shares: 50, cost: 5000, loss: 250, capped: false });
+  assert.equal(positionSize({ account: 25000, risk: 1, entry: 100, stop: 99 }).capped, true);
+  assert.equal(positionSize({ account: 25000, risk: 1, entry: 100, stop: 100 }), null);
+  // An inverted bullish divergence must read as a bearish one.
+  const mk = (cs) => cs.map((c, i) => ({ t: i * 86400, o: c, h: c * 1.002, l: c * 0.998, c, v: 1 }));
+  const path = []; let q = 100; const go = (n, r) => { for (let i = 0; i < n; i++) path.push((q *= r)); };
+  go(20, 1.001); go(12, 1.03); go(8, 0.985); go(14, 1.0125); go(3, 0.985);
+  const c = mk(path), d = bearishDivergence(c, rsi(path), 15);
+  assert.ok(d && d.p2 > d.p1 && d.r2 < d.r1);
+});

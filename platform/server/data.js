@@ -30,7 +30,11 @@ async function memo(key, ttl, fn) {
 export const quoteMap = new Map(); // symbol -> { ...quote, at }
 export async function getQuotes(symbols, maxAge = 5000) {
   const now = Date.now(), need = [...new Set(symbols)].filter((s) => SYMBOL.test(s) && !(now - (quoteMap.get(s)?.at || 0) < maxAge));
-  if (need.length) await once(`q:${need.join()}`, async () => { for (const q of await track(provider.quotes(need))) quoteMap.set(q.s, { ...q, at: Date.now() }); });
+  if (need.length) await once(`q:${need.join()}`, async () => { for (const q of await track(provider.quotes(need))) {
+    // The fallback source leaves some fields empty; keep what an earlier full quote told us.
+    const old = quoteMap.get(q.s); if (old) for (const k of ['name', 'avgVol', 'cap', 'pe']) q[k] ??= old[k];
+    quoteMap.set(q.s, { ...q, at: Date.now() });
+  } });
   return symbols.map((s) => quoteMap.get(s)).filter(Boolean);
 }
 /** The market is trading, judged from the exchange's own state on SPY. */
@@ -67,14 +71,28 @@ export function mergeLive(bars, q) {
 }
 export const getIntraday = (symbol, interval) => memo(`i:${symbol}:${interval}`, interval === '1m' ? 20e3 : 60e3, () => provider.intraday(symbol, interval));
 
-export async function getFundamentals(symbol, maxAge = 3 * 864e5) {
+export async function getFundamentals(symbol, maxAge = 3 * 864e5, hint) {
   const c = cacheGet(`f:${symbol}`);
-  if (c && Date.now() - c.updated < maxAge) return c.value;
+  if (c && Date.now() - c.updated < (c.value.basic ? 6 * 3600e3 : maxAge)) return c.value;
   try {
-    const f = await once(`f:${symbol}`, () => track(provider.fundamentals(symbol)));
+    const f = await once(`f:${symbol}`, () => provider.fundamentals(symbol));
     cacheSet(`f:${symbol}`, f);
     return f;
-  } catch (e) { if (c) return c.value; throw e; }
+  } catch (e) {
+    if (c && !c.value.basic) return c.value;
+    if (!hint || !provider.basicFundamentals) { if (c) return c.value; throw e; }
+    const f = await once(`fb:${symbol}`, () => provider.basicFundamentals(symbol, hint));
+    cacheSet(`f:${symbol}`, f);
+    return f;
+  }
+}
+/** Quarterly results change every three months, so one fetch a day is plenty. */
+export async function getQuarterly(symbol) {
+  const c = cacheGet(`qr:${symbol}`);
+  if (c && Date.now() - c.updated < 864e5) return c.value;
+  const v = await once(`qr:${symbol}`, () => provider.quarterly(symbol)).catch(() => null);
+  if (v) cacheSet(`qr:${symbol}`, v);
+  return v || c?.value || [];
 }
 export const getNews = (symbol) => memo(`n:${symbol}`, 120e3, () => provider.news(symbol));
 export const searchRemote = (q) => memo(`s:${q.toLowerCase()}`, 3600e3, () => provider.search(q));

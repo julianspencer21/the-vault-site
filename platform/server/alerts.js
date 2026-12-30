@@ -1,4 +1,4 @@
-// The Vault bot: evaluates every signed-in user's alert rules once a minute and announces new scanner setups.
+// VaultScopeScope bot: evaluates every signed-in user's alert rules once a minute and announces new scanner setups.
 import { q, cacheGet, cacheSet } from './db.js';
 import { getQuotes, quoteMap } from './data.js';
 import { rows } from './scanner.js';
@@ -21,7 +21,7 @@ const TEXT = {
 export async function notify(userId, { title, body = '', symbol = null }, settings) {
   q('INSERT INTO notifications (user_id, t, title, body, symbol) VALUES (?, ?, ?, ?, ?)').run(userId, Date.now(), title, body, symbol);
   if (validWebhook(settings?.discordWebhook)) {
-    await fetch(settings.discordWebhook, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'The Vault', content: `**${title}**\n${body}`.slice(0, 1900), allowed_mentions: { parse: [] } }), signal: AbortSignal.timeout(8000) }).catch(() => {});
+    await fetch(settings.discordWebhook, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'VaultScope', content: `**${title}**\n${body}`.slice(0, 1900), allowed_mentions: { parse: [] } }), signal: AbortSignal.timeout(8000) }).catch(() => {});
   }
 }
 const doc = (id, key) => { const r = q('SELECT json FROM docs WHERE user_id = ? AND key = ?').get(id, key); try { return r && JSON.parse(r.json); } catch { return null; } };

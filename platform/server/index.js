@@ -1,10 +1,11 @@
 import express from 'express';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { config, ROOT } from './config.js';
 import { db, q, getSecret } from './db.js';
 import { HttpError, attachUser, endSession, googleLogin, limit, login, publicUser, register, requireUser, startSession } from './auth.js';
-import { SYMBOL, getDaily, getFundamentals, getIntraday, getNews, getQuotes, health, marketOpen, quoteMap, searchRemote } from './data.js';
-import { analyze, listing, liveRow, rows, scan, searchLocal, startScanner } from './scanner.js';
+import { SYMBOL, getDaily, getFundamentals, getIntraday, getNews, getQuarterly, getQuotes, health, marketOpen, quoteMap, searchRemote } from './data.js';
+import { analyze, changes, listing, liveRow, rows, scan, searchLocal, startScanner } from './scanner.js';
 import { marketHealth } from './market.js';
 import { marketNews, xPosts } from './news.js';
 import { startAlerts, notify, validWebhook } from './alerts.js';
@@ -26,9 +27,12 @@ app.use((_req, res, next) => {
 const nm = (p) => path.join(ROOT, 'node_modules', p);
 const long = { maxAge: '7d' };
 app.use('/vendor/lightweight-charts.js', express.static(nm('lightweight-charts/dist/lightweight-charts.standalone.production.mjs'), long));
-app.use('/vendor/geist', express.static(nm('@fontsource-variable/geist/files'), long));
+for (const f of ['archivo', 'jetbrains-mono']) app.use(`/vendor/${f}`, express.static(nm(`@fontsource-variable/${f}/files`), long));
 app.use('/shared', express.static(path.join(ROOT, 'shared'), { maxAge: 0 }));
-app.use(express.static(path.join(ROOT, 'public'), { maxAge: 0 }));
+// Link previews need a full address for the picture, so the page is filled in with the site's own.
+const page = readFileSync(path.join(ROOT, 'public/index.html'), 'utf8').replaceAll('%ORIGIN%', config.publicUrl);
+app.get(['/', '/index.html'], (_req, res) => res.type('html').set('cache-control', 'no-cache').send(page));
+app.use(express.static(path.join(ROOT, 'public'), { maxAge: 0, index: false }));
 
 const api = express.Router();
 app.use('/api', api);
@@ -63,7 +67,7 @@ api.put('/docs/:key', requireUser, (req, res) => {
 });
 
 // ---- market data ---------------------------------------------------------
-api.get('/status', (_req, res) => res.json({ scan, health, open: marketOpen(), demo: config.demo, rows: rows.size }));
+api.get('/status', (_req, res) => res.json({ scan, health, open: marketOpen(), demo: config.demo, rows: rows.size, tempStorage: config.storageAtRisk }));
 api.get('/quotes', async (req, res) => res.json(await upstream(getQuotes(symList(req.query.s)), 'Live quotes are unavailable')));
 api.get('/search', limit('search', 120, 60e3), async (req, res) => {
   const t = String(req.query.q || '').trim().slice(0, 40);
@@ -83,15 +87,16 @@ api.get('/history/:s', async (req, res) => {
 api.get('/stock/:s', async (req, res) => {
   const s = sym(req.params.s);
   const [quote] = await getQuotes([s]).catch(() => []);
-  const [bars, f] = await Promise.all([upstream(getDaily(s), `No price data found for ${s}`), getFundamentals(s).catch(() => null)]);
+  const [bars, f, quarters] = await Promise.all([upstream(getDaily(s), `No price data found for ${s}`), getFundamentals(s, undefined, listing.get(s)).catch(() => null), getQuarterly(s)]);
   const a = analyze(s, bars, f);
-  res.json({ symbol: s, quote, fundamentals: f, info: listing.get(s) || null, ...(a || { t: null }) });
+  res.json({ symbol: s, quote, fundamentals: f, quarters, info: listing.get(s) || null, ...(a || { t: null }) });
 });
 api.get('/news', async (_req, res) => res.json(await marketNews()));
 api.get('/news/:s', async (req, res) => res.json({ items: await upstream(getNews(sym(req.params.s)), 'News is unavailable') }));
 api.get('/x', async (_req, res) => res.json({ posts: await upstream(xPosts(), 'X posts are unavailable'), handles: config.xHandles }));
 api.get('/market', async (_req, res) => res.json(await upstream(marketHealth(), 'Market data is unavailable')));
 api.get('/scan', (_req, res) => res.json({ scan, rows: [...rows.values()].map(liveRow) }));
+api.get('/changes', (req, res) => res.json(changes(req.query.back === 'd5' ? 'd5' : 'd1')));
 api.get('/rows', (req, res) => res.json(symList(req.query.s, 500).map((s) => rows.get(s)).filter(Boolean).map(liveRow)));
 
 // ---- live stream ---------------------------------------------------------
@@ -121,7 +126,7 @@ api.post('/notifications/read', requireUser, (req, res) => { q('UPDATE notificat
 api.post('/alerts/test', requireUser, limit('alert-test', 5, 60e3), async (req, res) => {
   const url = String(req.body?.webhook || '');
   if (url && !validWebhook(url)) throw new HttpError(400, 'That is not a Discord webhook URL');
-  await notify(req.user.id, { title: 'Test alert', body: 'The Vault bot is connected.' }, { discordWebhook: url });
+  await notify(req.user.id, { title: 'Test alert', body: 'VaultScopeScope bot is connected.' }, { discordWebhook: url });
   res.json({ ok: true });
 });
 api.get('/broker/alpaca', requireUser, limit('broker', 20, 60e3), async (req, res) => res.json(await broker.sync(req.user.id)));
@@ -131,7 +136,7 @@ api.get('/broker/status', requireUser, (req, res) => res.json({ alpaca: Boolean(
 api.post('/ai/chat', requireUser, limit('ai', 8, 60e3), ai.chat);
 
 api.use((_req, _res, next) => next(new HttpError(404, 'Not found')));
-app.use((_req, res) => res.status(404).sendFile(path.join(ROOT, 'public/index.html')));
+app.use((_req, res) => res.status(404).type('html').send(page));
 app.use((err, _req, res, _next) => {
   const status = err.status || 500;
   if (status >= 500 && !(err instanceof HttpError)) console.error(err);
@@ -139,7 +144,8 @@ app.use((err, _req, res, _next) => {
   res.status(status).json({ error: err instanceof HttpError ? err.message : status < 500 ? 'Bad request' : 'Something went wrong on our side' });
 });
 
-const server = app.listen(config.port, () => console.log(`The Vault is running at http://localhost:${config.port}${config.demo ? ' (simulated data)' : ''}`));
+const server = app.listen(config.port, () => console.log(`VaultScope is running at http://localhost:${config.port}${config.demo ? ' (simulated data)' : ''}`));
+if (config.storageAtRisk) console.warn('No volume is attached, so accounts and saved data will be erased on the next deploy. Attach one mounted at /data.');
 startScanner().catch((e) => console.error('Scanner:', e));
 startAlerts();
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { for (const c of clients) c.res.end(); server.close(() => { db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 3000).unref(); });

@@ -1,5 +1,6 @@
-// The Vault grading models. Every point awarded is explainable: each criterion carries its own detail text.
+// VaultScope grading models. Every point awarded is explainable: each criterion carries its own detail text.
 import { sma, rsi, resample, activeDivergence, supportZones, nearestSupport, macroFib, nearestFib, last, round } from './ta.js';
+import { structure, longSetup, gradeShort as shortModel } from './setups.js';
 
 export const SWING_MIN_CAP = 20e9;
 export const RSI_RADAR = 35;
@@ -35,7 +36,7 @@ export function technicals(daily) {
   for (const b of daily) if (b.h >= ath.h) ath = b;
   const year = daily.slice(-252);
   const hi52 = Math.max(...year.map((b) => b.h)), lo52 = Math.min(...year.map((b) => b.l));
-  const zone = nearestSupport(supportZones(weekly), price);
+  const zones = supportZones(weekly), zone = nearestSupport(zones, price);
   const fib = macroFib(weekly);
   const back = (n) => (daily.length > n ? round((price / daily[daily.length - 1 - n].c - 1) * 100, 1) : null);
   return {
@@ -48,6 +49,7 @@ export function technicals(daily) {
     fib: fib && { high: round(fib.high), low: round(fib.low), highT: fib.highT, lowT: fib.lowT, levels: fib.levels.map((l) => ({ r: l.r, price: round(l.price) })) },
     nearFib: (() => { const f = nearestFib(fib, price); return f && { r: f.r, price: round(f.price), dist: round(f.dist * 100, 1) }; })(),
     spark: weekly.slice(-52).map((b) => round(b.c)),
+    x: structure(daily, weekly, zones, DIV_AGE),
   };
 }
 
@@ -118,9 +120,12 @@ export function gradeSwing(t) {
   return {
     score, grade: swingBands.find((b) => score >= b[0])[1],
     flag: lowW < RSI_WATCH ? 'hard' : low < RSI_WATCH ? 'watch' : low < RSI_RADAR ? 'radar' : null,
-    criteria: crit, caps,
+    criteria: crit, caps, setup: longSetup(t),
   };
 }
+
+/** Short grade, A+ to D-, on the same bands as the swing grade. */
+export const gradeShort = (t) => shortModel(t, swingBands);
 
 /** Quality gate for the swing scanner: large, and a real business making money. */
 export function swingEligible(f) {
@@ -134,6 +139,7 @@ export function swingEligible(f) {
 }
 
 const THIN_MARGIN = /discount stores|department stores|grocery|food distribution|medical distribution|electronics & computer distribution|industrial distribution|healthcare plans|pharmaceutical retailers|auto & truck dealerships|internet retail|specialty retail|home improvement/i;
+const usdBig = (n) => (n >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1e3)}K`);
 const p100 = (x) => (x == null ? null : x * 100);
 /**
  * Long-term accumulation grade, A to F with no plus or minus.
@@ -169,13 +175,16 @@ export function gradeLong(f, t) {
   add('Valuation', 'Forward P/E', posOnly(f.forwardPE), 22, 35, 8, X);
   add('Valuation', 'PEG ratio', posOnly(f.peg), 1.5, 2.5, 5, X);
   if (!fin) add('Valuation', 'Free cash flow yield', f.freeCashflow != null && f.marketCap && !f.fxMismatch ? (f.freeCashflow / f.marketCap) * 100 : null, 4, 2, 7, P);
+  // Insiders sell for many reasons but buy for one, so buying earns points and its absence is not held against a company.
+  const ins = f.insider;
+  if (ins) crit.push({ group: 'Insiders', label: 'Open-market insider buying', points: ins.buyValue >= 1e6 || ins.buyers >= 3 ? 5 : ins.buyValue > 0 ? 3 : null, max: 5, detail: ins.buyValue > 0 ? `${ins.buyers} ${ins.buyers === 1 ? 'insider' : 'insiders'} bought ${usdBig(ins.buyValue)} in 90 days` : `No open-market buys in 90 days${ins.sellValue ? `, ${usdBig(ins.sellValue)} sold` : ''}` });
   if (t) {
     add('Entry', 'Discount to all-time high', -t.drawdown, 20, 8, 5, P);
     const w = t.tf['1wk'].vs200;
     if (w != null) crit.push({ group: 'Entry', label: 'Price vs 200-week MA', points: w >= -10 && w <= 25 ? 5 : w > 25 && w <= 60 ? 2.5 : 0, max: 5, detail: `${pct(w)} (target -10% to +25%)` });
   }
   const rated = crit.filter((c) => c.points != null);
-  const total = crit.reduce((a, c) => a + c.max, 0), max = rated.reduce((a, c) => a + c.max, 0);
+  const total = crit.filter((c) => c.group !== 'Insiders').reduce((a, c) => a + c.max, 0), max = rated.reduce((a, c) => a + c.max, 0);
   if (max < total * 0.6) return { score: null, grade: 'NR', criteria: crit, coverage: max / total };
   const score = Math.round((rated.reduce((a, c) => a + c.points, 0) / max) * 100);
   return { score, grade: score >= 75 ? 'A' : score >= 60 ? 'B' : score >= 45 ? 'C' : score >= 30 ? 'D' : 'F', criteria: crit, coverage: max / total };

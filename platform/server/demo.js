@@ -44,8 +44,11 @@ const fund = (s) => {
     netIncome: ni, eps: price / (cap / ni), beta: 0.6 + r() * 1.1, dividendYield: r() < 0.6 ? r() * 0.035 : null, payout: r() * 0.6, shortFloat: r() * 0.05, target: price * (0.95 + r() * 0.5), targetHigh: price * 1.7, targetLow: price * 0.8, analysts: 12 + Math.floor(r() * 30), rating: 'buy',
     ratings: { strongBuy: 6, buy: 12, hold: 8, sell: 1, strongSell: 0 }, earningsDate: Math.round(Date.now() / 1000 + r() * 80 * 86400), exDividend: null,
     annual: [4, 3, 2, 1, 0].map((k) => ({ y: y - k, revenue: rev / (1 + g * 0.85) ** k, netIncome: ni / (1 + g) ** k, fcf: (ni * 0.95) / (1 + g) ** k, eps: null, debt: null, equity: null, opIncome: (rev * om) / (1 + g) ** k, shares: null })),
+    insider: r() < 0.3 ? { buyValue: 2.4e6, sellValue: 0, buyers: 2, recent: [{ kind: 'buy', t: Math.round(Date.now() / 1000) - 12 * 86400, value: 1.4e6, shares: 9000, name: 'Simulated Insider', role: 'Director' }] } : { buyValue: 0, sellValue: 3e6, buyers: 0, recent: [] },
   };
 };
+export const limited = () => false;
+export const quarterly = async (s) => { const f = fund(s); return [7, 6, 5, 4, 3, 2, 1, 0].map((k) => ({ t: Math.round(Date.now() / 1000) - (30 + k * 91) * 86400, revenue: (f.revenue / 4) * (1 - k * 0.015), netIncome: (f.netIncome / 4) * (1 - k * 0.02), fcf: (f.freeCashflow / 4) * (1 - k * 0.02) })); };
 const known = (s) => byS.has(s) || INDEX[s] || /^(SPY|QQQ|IWM|DIA|RSP|HYG|TLT|GLD|XL[A-Z]{1,2})$/.test(s);
 export const quotes = async (symbols) => symbols.filter(known).map((s) => {
   const bars = build(s), b = bars.at(-1), prev = bars.at(-2).c, j = 1 + Math.sin(Date.now() / 7000 + s.length * 3 + s.charCodeAt(0)) * 0.0012, price = b.c * j, y = bars.slice(-252), f = fund(s);

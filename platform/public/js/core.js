@@ -30,6 +30,9 @@ export const fmt = {
 export const tone = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
 export const chg = (n, d) => html`<span class="${tone(n)}">${fmt.pct(n, d)}</span>`;
 export const grade = (g, cls = '') => html`<span class="g ${cls}" data-g="${(g || 'N')[0]}">${g || 'NR'}</span>`;
+const TICKS = Array.from({ length: 50 }, (_, i) => { const a = (i / 25) * Math.PI, s = Math.sin(a), c = -Math.cos(a), r = i % 5 ? 41 : 38.5; return `M${(50 + s * r).toFixed(1)} ${(50 + c * r).toFixed(1)}L${(50 + s * 45.5).toFixed(1)} ${(50 + c * 45.5).toFixed(1)}`; });
+/** The vault dial: 50 marks lit up to the score, with the letter in the middle. */
+export const dial = (g, score, label = '') => { const lit = score == null ? 0 : Math.round(score / 2); return raw(`<svg class="dial" data-g="${score == null ? 'N' : g[0]}" viewBox="0 0 100 100" role="img" aria-label="${esc(label)} grade: ${score == null ? 'not rated' : `${esc(g)}, ${score} of 100`}"><circle class="rim" cx="50" cy="50" r="49"/><circle class="face" cx="50" cy="50" r="34"/><path d="${TICKS.slice(lit).join('')}"/>${lit ? `<path class="on" d="${TICKS.slice(0, lit).join('')}"/>` : ''}${score == null ? '<text class="n" x="50" y="54">NR</text>' : `<text class="l" x="50" y="57">${esc(g).replace('-', '−')}</text><text class="n" x="50" y="71">${score}</text>`}</svg>`); };
 export const flagTag = (f) => (f === 'hard' ? html`<span class="tag hard" title="Weekly or monthly RSI under 30">Watch hard</span>` : f === 'watch' ? html`<span class="tag hard" title="Daily RSI under 30">Oversold</span>` : f === 'radar' ? html`<span class="tag radar" title="RSI under 35">On radar</span>` : '');
 
 const P = {
@@ -83,7 +86,7 @@ export async function api(path, opts = {}) {
 // ---- saved data: the account when signed in, this browser otherwise ----
 export const state = { user: null, cfg: {} };
 const DEFAULTS = {
-  settings: { theme: 'dark', density: 'comfortable', updown: 'green', tf: '1d', start: 'dashboard', account: 25000, risk: 1, minDD: 40, discordWebhook: '' },
+  settings: { theme: 'dark', density: 'comfortable', updown: 'green', tf: '1d', start: 'dashboard', account: 25000, risk: 1, maxPos: 20, minDD: 40, discordWebhook: '' },
   watchlists: { active: 'main', lists: [{ id: 'main', name: 'Main', symbols: ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META'] }] },
   portfolio: { holdings: [], cash: 0 }, journal: { trades: [] }, alerts: { rules: [], bot: { on: true, min: 'B' } }, drawings: {}, props: { accounts: [] }, learn: { done: [] },
   chart: { ma20: false, ma50: true, ma200: true, bb: false, vol: true, rsi: true, macd: false, fib: true, zones: true, div: true, log: false },
@@ -130,7 +133,7 @@ export function applyUi() {
   const t = s.theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : s.theme;
   const changed = r.dataset.theme !== t || r.dataset.updown !== s.updown;
   r.dataset.theme = t; r.dataset.density = s.density; r.dataset.updown = s.updown;
-  $('meta[name=theme-color]').content = t === 'light' ? '#f4f6f5' : '#0b0e0d';
+  $('meta[name=theme-color]').content = t === 'light' ? '#f1f6f2' : '#07100b';
   guest.set('ui', { theme: s.theme, density: s.density, updown: s.updown });
   if (changed) dispatchEvent(new Event('themechange'));
 }
@@ -154,7 +157,7 @@ export const live = {
     for (const el of $$('[data-q]')) {
       const q = m.get(el.dataset.q); if (!q) continue;
       const f = el.dataset.f || 'price', old = live.q.get(q.s);
-      const txt = f === 'pct' ? fmt.pct(q.pct) : f === 'chg' ? `${q.chg > 0 ? '+' : ''}${fmt.px(q.chg)}` : f === 'ext' ? (q.ext ? `${q.ext.label} ${fmt.px(q.ext.price)} (${fmt.pct(q.ext.pct)})` : '') : fmt.px(q.price);
+      const txt = f === 'pct' ? fmt.pct(q.pct) : f === 'chg' ? `${q.chg > 0 ? '+' : ''}${fmt.num(q.chg)}` : f === 'ext' ? (q.ext ? `${q.ext.label} ${fmt.px(q.ext.price)} (${fmt.pct(q.ext.pct)})` : '') : fmt.px(q.price);
       if (el.textContent !== txt) {
         el.textContent = txt;
         if (f === 'pct' || f === 'chg') { el.classList.toggle('up', q.pct > 0); el.classList.toggle('down', q.pct < 0); }
@@ -215,7 +218,7 @@ export const onSeg = (el, name, fn) => on(el, 'click', `[data-seg="${name}"] but
 export const formData = (f) => Object.fromEntries([...new FormData(f)].map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
 export const download = (name, text, type = 'text/csv') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 export const stat = (label, value, sub = '', cls = '') => html`<div class="stat"><span>${label}</span><b class="${cls}">${value}</b>${sub ? html`<small>${sub}</small>` : ''}</div>`;
-export const legal = html`<footer class="legal">Research and education only, not investment advice. Grades are rule-based scores, not predictions. Quotes come from free sources and can be delayed or wrong: confirm with your broker before trading.</footer>`;
+export const legal = html`<footer class="legal"><p>Research and education only, not investment advice. Grades are rule-based scores, not predictions. Quotes come from free sources and can be delayed or wrong: confirm with your broker before trading.</p><p><a class="link" href="#/terms">Terms</a> <a class="link" href="#/privacy">Privacy</a> <button class="link" data-feedback>Send feedback</button></p></footer>`;
 export const lastWatchlist = () => { const w = store.get('watchlists'); return w.lists.find((l) => l.id === w.active) || w.lists[0]; };
 export function toggleWatch(sym) {
   let added;

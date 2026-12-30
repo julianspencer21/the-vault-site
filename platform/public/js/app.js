@@ -2,19 +2,20 @@ import { $, $$, api, applyUi, debounce, empty, fmt, html, icon, live, modal, on,
 import * as R from './views/research.js';
 import * as T from './views/trade.js';
 import * as M from './views/more.js';
+import * as A from './views/about.js';
 
 const NAV = [
   ['Overview', [['dashboard', 'home', 'Dashboard', M.dashboard], ['market', 'pulse', 'Market health', M.market], ['news', 'news', 'News and X', M.news]]],
-  ['Research', [['scanner', 'target', 'Swing scanner', R.scanner], ['long-term', 'layers', 'Long-term grades', R.longTerm], ['chart', 'chart', 'Charts', R.chartPage], ['watchlists', 'star', 'Watchlists', R.watchlists]]],
+  ['Research', [['scanner', 'target', 'Setup scanner', R.scanner], ['long-term', 'layers', 'Long-term grades', R.longTerm], ['chart', 'chart', 'Charts', R.chartPage], ['watchlists', 'star', 'Watchlists', R.watchlists]]],
   ['Trading', [['portfolio', 'pie', 'Portfolio', T.portfolio], ['journal', 'book', 'Journal', T.journal], ['replay', 'play', 'Trade replay', T.replay], ['backtest', 'flask', 'Backtester', T.backtest], ['props', 'shield', 'Prop firms', T.props]]],
   ['Assist', [['ai', 'spark', 'Vault AI', M.ai], ['alerts', 'bell', 'Alerts and bot', M.alerts]]],
   ['Learn', [['strategies', 'list', 'Playbooks', M.strategies], ['academy', 'cap', 'Academy', M.academy], ['tools', 'calc', 'Trading tools', M.tools], ['community', 'chat', 'Community', M.community]]],
   ['', [['connections', 'link', 'Connections', M.connections], ['settings', 'gear', 'Settings', M.settings]]],
 ];
-const ROUTES = { stock: ['Stock', R.stock] };
+const ROUTES = { stock: ['Stock', R.stock], terms: ['Terms', A.terms], privacy: ['Privacy', A.privacy] };
 for (const [, items] of NAV) for (const [k, , l, v] of items) ROUTES[k] = [l, v];
 
-set($('#side'), html`<a class="brand" href="#/dashboard"><img src="/icon.svg" alt="">The Vault</a>${NAV.map(([g, items]) => html`<div class="navg">${g ? html`<span>${g}</span>` : ''}${items.map(([k, i, l]) => html`<a href="#/${k}" data-nav="${k}">${icon(i)}${l}</a>`)}</div>`)}`);
+set($('#side'), html`<a class="brand" href="#/dashboard"><img src="/logo.png" alt="" width="34" height="34">VaultScope</a>${NAV.map(([g, items]) => html`<div class="navg">${g ? html`<span>${g}</span>` : ''}${items.map(([k, i, l]) => html`<a href="#/${k}" data-nav="${k}">${icon(i)}${l}</a>`)}</div>`)}`);
 
 let clean = null, seq = 0;
 async function route() {
@@ -23,7 +24,7 @@ async function route() {
   document.body.classList.remove('nav'); $$('dialog').forEach((d) => d.close());
   try { clean?.(); } catch (e) { console.error(e); } clean = null;
   $$('[data-nav]').forEach((a) => (a.dataset.nav === (name === 'stock' ? 'chart' : name) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  document.title = `${label} | The Vault`;
+  document.title = `${label} | VaultScope`;
   // Each visit gets a fresh element so late responses and listeners from the previous view cannot touch it.
   const old = $('#view'), root = old.cloneNode(false); set(root, html`<div class="load" aria-label="Loading"></div>`); old.replaceWith(root); scrollTo(0, 0);
   try { const c = await view(root, rest.filter(Boolean), new URLSearchParams(qs || '')); if (n === seq) clean = c; else c?.(); }
@@ -60,13 +61,14 @@ on(document.body, 'click', '[data-theme-t]', () => store.update('settings', (s) 
 addEventListener('themechange', () => { const b = $('[data-theme-t]'); if (b) set(b, icon(document.documentElement.dataset.theme === 'light' ? 'moon' : 'sun')); });
 addEventListener('keydown', (e) => { if ((e.key === '/' && !e.target.closest?.('input,textarea,select')) || (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); $('#gs input')?.focus(); } });
 on(document.body, 'click', '[data-signin]', () => signIn());
+on(document.body, 'click', '[data-feedback]', () => A.feedback());
 
 let gis;
 const loadGoogle = () => (gis ??= new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = res; s.onerror = () => { gis = null; rej(new Error('Google sign-in did not load')); }; document.head.append(s); }));
 async function finish(user) { state.user = user; await store.load(); lastNote = null; header(); $$('dialog').forEach((d) => d.close()); toast(`Signed in as ${user.email}`); route(); }
 function signIn() {
   let mode = 'login';
-  modal('Sign in to The Vault', html`<div class="pad stack"><p class="mut">Your journal, portfolio, watchlists and settings are saved to your account. Anything you saved as a guest comes with you.</p><div data-g style="display:flex;justify-content:center"></div><form class="form"></form></div>`, (el) => {
+  modal('Sign in to VaultScope', html`<div class="pad stack"><p class="mut">Your journal, portfolio, watchlists and settings are saved to your account. Anything you saved as a guest comes with you.</p><div data-g style="display:flex;justify-content:center"></div><form class="form"></form></div>`, (el) => {
     const f = $('form', el), draw = () => set(f, html`${mode === 'new' ? html`<label class="f full">Name<input name="name" autocomplete="name" maxlength="60"></label>` : ''}<label class="f full">Email<input name="email" type="email" required autocomplete="email"></label><label class="f full">Password<input name="password" type="password" required minlength="10" autocomplete="${mode === 'new' ? 'new-password' : 'current-password'}">${mode === 'new' ? html`<small>At least 10 characters</small>` : ''}</label><p class="err full"></p><div class="acts full" style="justify-content:space-between"><button type="button" class="link" data-mode>${mode === 'new' ? 'I already have an account' : 'Create an account'}</button><button class="btn pri">${mode === 'new' ? 'Create account' : 'Sign in'}</button></div>`);
     draw(); on(f, 'click', '[data-mode]', () => { mode = mode === 'new' ? 'login' : 'new'; draw(); });
     f.addEventListener('submit', async (e) => { e.preventDefault(); const b = $('.pri', f); b.disabled = true; try { const r = await api(`/auth/${mode === 'new' ? 'register' : 'login'}`, { method: 'POST', body: Object.fromEntries(new FormData(f)) }); await finish(r.user); } catch (x) { $('.err', f).textContent = x.message; b.disabled = false; } });
@@ -78,6 +80,6 @@ function signIn() {
 
 (async () => {
   try { const c = await api('/config'); state.cfg = c; state.user = c.user; if (c.user) await store.load(); } catch (e) { toast(`Could not reach the server. ${e.message}`, true); }
-  applyUi(); header(); route();
+  applyUi(); header(); await route(); if (!/^#\/(terms|privacy)/.test(location.hash)) A.notice();
   setInterval(() => { if (!document.hidden) { status(); bell(); } }, 30e3);
 })();

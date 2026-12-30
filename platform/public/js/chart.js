@@ -17,7 +17,7 @@ export const TFS = [['5m', '5m'], ['15m', '15m'], ['1h', '1H'], ['1d', 'D'], ['1
 export const TF_NAME = { '1m': '1 minute', '5m': '5 minute', '15m': '15 minute', '1h': 'Hourly', '1d': 'Daily', '1wk': 'Weekly', '1mo': 'Monthly' };
 const INTRADAY = new Set(['1m', '5m', '15m', '1h']);
 const theme = () => ({
-  layout: { background: { type: 'solid', color: css('--surface') }, textColor: css('--muted'), fontFamily: 'Geist, system-ui, sans-serif', fontSize: 11.5, panes: { separatorColor: css('--line'), separatorHoverColor: css('--hover') }, attributionLogo: true },
+  layout: { background: { type: 'solid', color: css('--surface') }, textColor: css('--muted'), fontFamily: 'Archivo, system-ui, sans-serif', fontSize: 11.5, panes: { separatorColor: css('--line'), separatorHoverColor: css('--hover') }, attributionLogo: true },
   grid: { vertLines: { color: css('--line') + '80' }, horzLines: { color: css('--line') + '80' } }, rightPriceScale: { borderColor: css('--line') }, timeScale: { borderColor: css('--line'), minBarSpacing: 0.05 },
   crosshair: { mode: CrosshairMode.Normal, vertLine: { color: css('--faint'), labelBackgroundColor: css('--line2') }, horzLine: { color: css('--faint'), labelBackgroundColor: css('--line2') } },
 });
