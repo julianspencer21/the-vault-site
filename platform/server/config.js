@@ -27,6 +27,7 @@ export const config = {
   // On Railway, files outside a volume are wiped on every deploy.
   storageAtRisk: onRailway && !E.RAILWAY_VOLUME_MOUNT_PATH,
   port: Number(E.PORT || 3000),
+  host: E.HOST || undefined, // undefined listens on every interface
   demo: E.VAULT_DEMO === '1',
   secret: appSecret(),
   secureCookies: publicUrl.startsWith('https://') || onRailway,

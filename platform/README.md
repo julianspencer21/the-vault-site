@@ -14,6 +14,10 @@ Needs Node 22.13 or newer. No keys are required. See `.env.example` for Google s
 
 The first start downloads full price history for roughly 700 companies and takes about 10-20 minutes. S&P 500 and Nasdaq 100 names go first and appear as they are graded. After that it refreshes twice a day and re-grades on live prices during market hours.
 
+## Download version
+
+`bash desktop/build.sh` makes `VaultScope.zip`, which starts with a double-click on Windows and Mac. It runs on that computer only (127.0.0.1) and keeps its data outside the folder.
+
 ## Put it on Railway
 
 `railway.json` in the repository root already tells Railway how to build and check the app. You only click:

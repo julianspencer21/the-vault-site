@@ -144,7 +144,7 @@ app.use((err, _req, res, _next) => {
   res.status(status).json({ error: err instanceof HttpError ? err.message : status < 500 ? 'Bad request' : 'Something went wrong on our side' });
 });
 
-const server = app.listen(config.port, () => console.log(`VaultScope is running at http://localhost:${config.port}${config.demo ? ' (simulated data)' : ''}`));
+const server = app.listen(config.port, config.host, () => console.log(`VaultScope is running at http://localhost:${config.port}${config.demo ? ' (simulated data)' : ''}`));
 if (config.storageAtRisk) console.warn('No volume is attached, so accounts and saved data will be erased on the next deploy. Attach one mounted at /data.');
 startScanner().catch((e) => console.error('Scanner:', e));
 startAlerts();
