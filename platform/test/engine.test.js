@@ -199,3 +199,37 @@ test('short grade rewards a failing rally and refuses oversold stocks', async ()
   const c = mk(path), d = bearishDivergence(c, rsi(path), 15);
   assert.ok(d && d.p2 > d.p1 && d.r2 < d.r1);
 });
+
+test('calendar parsing fixes the source\'s date and number quirks', async () => {
+  const { parseEarnings, parseEvents, dayShift } = await import('../server/calendar.js');
+  const e = parseEarnings([{ symbol: 'BRK/B', name: 'Berkshire', marketCap: '$900,000,000,000', time: 'time-pre-market', epsForecast: '$5.17', lastYearEPS: '($0.22)' }, { symbol: 'TINY', marketCap: '$6,137,122' }, { symbol: 'NOCAP', marketCap: 'N/A' }]);
+  assert.deepEqual(e, [{ s: 'BRK-B', n: 'Berkshire', cap: 9e11, when: 'Before open', eps: 5.17, last: -0.22 }]);
+  const ev = parseEvents([{ country: 'United States', gmt: '08:30', eventName: 'Nonfarm Payrolls', actual: '&nbsp;', consensus: '75K', previous: '-6K' }, { country: 'United States', gmt: '08:30', eventName: 'Private Nonfarm Payrolls' }, { country: 'Japan', gmt: '18:30', eventName: 'CPI' }, { country: 'United States', gmt: '08:30', eventName: 'Nonfarm Payrolls', previous: '-6K' }]);
+  assert.equal(ev.length, 1); assert.ok(ev[0].major); assert.equal(ev[0].actual, null);
+  const claims = [{ n: 'Initial Jobless Claims' }];
+  assert.equal(dayShift({ '2027-01-07': [], '2027-01-08': claims }), 1); // filed under Friday: one day late
+  assert.equal(dayShift({ '2027-01-07': claims, '2027-01-08': [] }), 0); // filed under Thursday: already right
+});
+
+test('daily brief only states what the data supports', async () => {
+  const { composeBrief, briefDue, briefText } = await import('../server/brief.js');
+  const cal = { today: '2027-01-05', days: [{ d: '2027-01-04', earnings: [{ s: 'AAA' }], events: [] }, { d: '2027-01-05', earnings: [], events: [{ time: '08:30', n: 'CPI', major: true }, { time: '08:30', n: 'CPI', major: true }] }, { d: '2027-01-07', earnings: [{ s: 'AAA', when: 'After close' }, { s: 'ZZZ' }], events: [] }] };
+  const b = composeBrief({ market: { score: 61, label: 'Constructive' }, quotes: [{ s: 'AAA', price: 110, chg: 10, pct: 10 }], holdings: [{ symbol: 'AAA', shares: 10 }], watch: [], rowOf: () => null, cal }), by = Object.fromEntries(b.map((x) => [x.h, x.l]));
+  assert.deepEqual(by['Your earnings this week'], ['AAA Thursday, after close']);
+  assert.equal(by["Today's releases"].length, 1);
+  assert.match(by['Your portfolio'][0], /\$1,100, up \$100 \(\+10\.00%\)/);
+  assert.ok(briefText(b).includes('AAA +10.0%'));
+  assert.deepEqual(composeBrief({ market: null, quotes: [], rowOf: () => null, cal: null }), []);
+  assert.equal(briefDue(new Date('2027-01-05T13:31:00Z')), true); // 8:31 in New York
+  assert.equal(briefDue(new Date('2027-01-05T13:00:00Z')), false);
+  assert.equal(briefDue(new Date('2027-01-09T15:00:00Z')), false); // Saturday
+});
+
+test('treemap fills the box in proportion, without overlaps', async () => {
+  const { squarify } = await import('../shared/treemap.js');
+  const v = [40, 25, 15, 10, 5, 3, 2], b = squarify(v.map((x) => ({ v: x })), 5, 5, 300, 200);
+  assert.equal(b.length, 7);
+  b.forEach((x, i) => assert.ok(Math.abs(x.w * x.h - (v[i] / 100) * 60000) < 0.01 && x.x >= 4.99 && x.y >= 4.99 && x.x + x.w <= 305.01 && x.y + x.h <= 205.01));
+  for (const a of b) for (const c of b) if (a !== c) assert.ok(a.x + a.w <= c.x + 0.01 || c.x + c.w <= a.x + 0.01 || a.y + a.h <= c.y + 0.01 || c.y + c.h <= a.y + 0.01);
+  assert.deepEqual(squarify([], 0, 0, 10, 10), []);
+});

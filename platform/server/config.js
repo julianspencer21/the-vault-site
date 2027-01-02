@@ -33,13 +33,24 @@ export const config = {
   secureCookies: publicUrl.startsWith('https://') || onRailway,
   publicUrl,
   trustProxy: Number(E.TRUST_PROXY || (onRailway ? 1 : 0)),
-  googleClientId: E.GOOGLE_CLIENT_ID || '',
-  aiEnabled: Boolean(E.ANTHROPIC_API_KEY || E.ANTHROPIC_AUTH_TOKEN),
+  // Set by the download's launcher: one person, one computer, reachable only from it.
+  local: E.VAULT_LOCAL === '1' && E.HOST === '127.0.0.1',
   aiModel: E.AI_MODEL || 'claude-opus-5-6',
   aiDailyLimit: Number(E.AI_DAILY_LIMIT || 25),
-  xBearer: E.X_BEARER_TOKEN || '',
-  xHandles: (E.X_HANDLES || 'Julian_Trades1,unusual_whales,DeItaone,charliebilello,RyanDetrick').split(',').map((s) => s.trim()).filter((s) => /^\w{1,15}$/.test(s)),
-  discordUrl: /^https:\/\//.test(E.DISCORD_INVITE_URL || '') ? E.DISCORD_INVITE_URL : 'https://whop.com/the-trading-vault-35/',
   scanDelayMs: Number(E.SCAN_DELAY_MS || 350),
   scanMinCap: Number(E.SCAN_MIN_CAP || 20e9),
 };
+
+// Keys come from the environment, or on a personal computer from the Connections page. The environment wins.
+const keyFile = path.join(DATA_DIR, 'keys.json');
+export const savedKeys = () => { try { return config.local ? JSON.parse(readFileSync(keyFile, 'utf8')) : {}; } catch { return {}; } };
+export const saveKeys = (k) => writeFileSync(keyFile, JSON.stringify(k), { mode: 0o600 });
+export function applyKeys() {
+  const k = savedKeys(), get = (n) => E[n] || k[n] || '';
+  Object.assign(config, {
+    anthropicKey: get('ANTHROPIC_API_KEY'), aiEnabled: Boolean(get('ANTHROPIC_API_KEY') || E.ANTHROPIC_AUTH_TOKEN), googleClientId: get('GOOGLE_CLIENT_ID'), xBearer: get('X_BEARER_TOKEN'),
+    xHandles: (get('X_HANDLES') || 'Julian_Trades1,unusual_whales,DeItaone,charliebilello,RyanDetrick').split(',').map((s) => s.trim()).filter((s) => /^\w{1,15}$/.test(s)),
+    discordUrl: /^https:\/\//.test(get('DISCORD_INVITE_URL')) ? get('DISCORD_INVITE_URL') : 'https://whop.com/the-trading-vault-35/',
+  });
+}
+applyKeys();

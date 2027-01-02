@@ -6,7 +6,14 @@ import { q } from './db.js';
 
 const scrypt = promisify(_scrypt), TTL = 30 * 864e5, COOKIE = 'vault_session';
 const hash = (t) => createHash('sha256').update(t).digest('hex');
-const google = config.googleClientId ? new OAuth2Client(config.googleClientId) : null;
+let google = null, googleFor;
+const googleClient = () => { if (!config.googleClientId) return null; if (googleFor !== config.googleClientId) { google = new OAuth2Client(config.googleClientId); googleFor = config.googleClientId; } return google; };
+const LOCAL = 'local@this.computer';
+/** On a personal download there is nobody to keep out, so everything works without signing in. */
+function localUser() {
+  const find = () => q('SELECT * FROM users WHERE email = ?').get(LOCAL);
+  return find() || (q('INSERT INTO users (email, name, created) VALUES (?, ?, ?)').run(LOCAL, 'You', Date.now()), find());
+}
 export class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
 async function hashPass(p) { const salt = randomBytes(16); return `${salt.toString('hex')}:${(await scrypt(p, salt, 64)).toString('hex')}`; }
@@ -14,9 +21,11 @@ async function checkPass(p, stored) {
   const [salt, h] = (stored || `${'0'.repeat(32)}:${'0'.repeat(128)}`).split(':'); // same work whether or not the account exists
   return timingSafeEqual(await scrypt(p, Buffer.from(salt, 'hex'), 64), Buffer.from(h, 'hex')) && Boolean(stored);
 }
-export const publicUser = (u) => u && { id: u.id, email: u.email, name: u.name, picture: u.picture, google: Boolean(u.google_sub) };
+export const publicUser = (u) => u && { id: u.id, email: u.email, name: u.name, picture: u.picture, google: Boolean(u.google_sub), local: u.email === LOCAL };
 
 export function startSession(res, userId) {
+  // Signing in from the built-in profile brings its data along, without replacing anything the account already has.
+  if (config.local) q('INSERT OR IGNORE INTO docs SELECT ?, key, json, updated FROM docs WHERE user_id = ?').run(userId, localUser().id);
   const token = randomBytes(32).toString('base64url');
   q('INSERT INTO sessions VALUES (?, ?, ?)').run(hash(token), userId, Date.now() + TTL);
   q('DELETE FROM sessions WHERE expires < ?').run(Date.now());
@@ -26,6 +35,7 @@ const tokenOf = (req) => (req.headers.cookie || '').split(/;\s*/).find((c) => c.
 export function attachUser(req, _res, next) {
   const t = tokenOf(req);
   req.user = t ? q('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ? AND s.expires > ?').get(hash(t), Date.now()) : null;
+  if (!req.user && config.local) req.user = localUser();
   next();
 }
 export const requireUser = (req, _res, next) => next(req.user ? undefined : new HttpError(401, 'Sign in to use this'));
@@ -33,7 +43,7 @@ export function endSession(req, res) { const t = tokenOf(req); if (t) q('DELETE 
 
 const creds = ({ email, password } = {}) => {
   email = String(email || '').trim().toLowerCase(); password = String(password || '');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new HttpError(400, 'Enter a valid email address');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200 || email === LOCAL) throw new HttpError(400, 'Enter a valid email address');
   if (password.length < 10 || password.length > 200) throw new HttpError(400, 'Use a password of at least 10 characters');
   return { email, password };
 };
@@ -52,6 +62,7 @@ export async function login(body) {
   return u;
 }
 export async function googleLogin(credential) {
+  const google = googleClient();
   if (!google) throw new HttpError(501, 'Google sign-in is not configured');
   let p;
   try { p = (await google.verifyIdToken({ idToken: String(credential || ''), audience: config.googleClientId })).getPayload(); }

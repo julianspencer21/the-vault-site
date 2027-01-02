@@ -1,7 +1,8 @@
-// VaultScopeScope bot: evaluates every signed-in user's alert rules once a minute and announces new scanner setups.
+// The Vault bot: evaluates every signed-in user's alert rules once a minute and announces new scanner setups.
 import { q, cacheGet, cacheSet } from './db.js';
 import { getQuotes, quoteMap } from './data.js';
 import { rows } from './scanner.js';
+import { sendBriefs } from './brief.js';
 import { gradeRank } from '../shared/grade.js';
 
 const WEBHOOK = /^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
@@ -53,5 +54,5 @@ export async function evaluate() {
 }
 export function startAlerts() {
   let busy = false;
-  setInterval(async () => { if (busy) return; busy = true; try { await evaluate(); } catch (e) { console.error('Alerts:', e.message); } busy = false; }, 60e3).unref();
+  setInterval(async () => { if (busy) return; busy = true; try { await evaluate(); } catch (e) { console.error('Alerts:', e.message); } try { await sendBriefs(notify); } catch (e) { console.error('Brief:', e.message); } busy = false; }, 60e3).unref();
 }

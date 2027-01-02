@@ -11,11 +11,19 @@ import { marketNews, xPosts } from './news.js';
 import { startAlerts, notify, validWebhook } from './alerts.js';
 import * as broker from './broker.js';
 import * as ai from './ai.js';
+import * as setup from './setup.js';
+import { calendar } from './calendar.js';
+import { briefFor, buildBrief } from './brief.js';
 import { resample } from '../shared/ta.js';
 
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', config.trustProxy);
+if (config.local) app.use((req, res, next) => {
+  // Without this, a website could point its own address at this computer and read the page.
+  if (/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')) return next();
+  res.status(403).type('text').send('Open VaultScope at localhost');
+});
 app.use((_req, res, next) => {
   res.set({
     'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN',
@@ -48,7 +56,7 @@ const symList = (s, max = 200) => [...new Set(String(s || '').toUpperCase().spli
 const upstream = (p, msg) => p.catch((e) => { if (e instanceof HttpError) throw e; throw new HttpError(502, `${msg} (${String(e.message || e).slice(0, 120)})`); });
 
 // ---- session -------------------------------------------------------------
-api.get('/config', (req, res) => res.json({ user: publicUser(req.user), demo: config.demo, googleClientId: config.googleClientId, ai: config.aiEnabled, xHandles: config.xHandles, discord: config.discordUrl }));
+api.get('/config', (req, res) => res.json({ user: publicUser(req.user), demo: config.demo, googleClientId: config.googleClientId, ai: config.aiEnabled, xHandles: config.xHandles, discord: config.discordUrl, local: config.local }));
 const authLimit = limit('auth', 12, 10 * 60e3);
 api.post('/auth/register', authLimit, async (req, res) => { const u = await register(req.body); startSession(res, u.id); res.json({ user: publicUser(u) }); });
 api.post('/auth/login', authLimit, async (req, res) => { const u = await login(req.body); startSession(res, u.id); res.json({ user: publicUser(u) }); });
@@ -96,6 +104,7 @@ api.get('/news/:s', async (req, res) => res.json({ items: await upstream(getNews
 api.get('/x', async (_req, res) => res.json({ posts: await upstream(xPosts(), 'X posts are unavailable'), handles: config.xHandles }));
 api.get('/market', async (_req, res) => res.json(await upstream(marketHealth(), 'Market data is unavailable')));
 api.get('/scan', (_req, res) => res.json({ scan, rows: [...rows.values()].map(liveRow) }));
+api.get('/calendar', async (req, res) => res.json(await upstream(calendar(Math.max(-4, Math.min(8, Math.trunc(Number(req.query.week)) || 0))), 'The calendar is unavailable')));
 api.get('/changes', (req, res) => res.json(changes(req.query.back === 'd5' ? 'd5' : 'd1')));
 api.get('/rows', (req, res) => res.json(symList(req.query.s, 500).map((s) => rows.get(s)).filter(Boolean).map(liveRow)));
 
@@ -126,13 +135,17 @@ api.post('/notifications/read', requireUser, (req, res) => { q('UPDATE notificat
 api.post('/alerts/test', requireUser, limit('alert-test', 5, 60e3), async (req, res) => {
   const url = String(req.body?.webhook || '');
   if (url && !validWebhook(url)) throw new HttpError(400, 'That is not a Discord webhook URL');
-  await notify(req.user.id, { title: 'Test alert', body: 'VaultScopeScope bot is connected.' }, { discordWebhook: url });
+  await notify(req.user.id, { title: 'Test alert', body: 'The Vault bot is connected.' }, { discordWebhook: url });
   res.json({ ok: true });
 });
 api.get('/broker/alpaca', requireUser, limit('broker', 20, 60e3), async (req, res) => res.json(await broker.sync(req.user.id)));
 api.post('/broker/alpaca', requireUser, limit('broker', 20, 60e3), async (req, res) => { await broker.connect(req.user.id, req.body || {}); res.json(await broker.sync(req.user.id)); });
 api.delete('/broker/alpaca', requireUser, (req, res) => { broker.disconnect(req.user.id); res.json({ connected: false }); });
 api.get('/broker/status', requireUser, (req, res) => res.json({ alpaca: Boolean(getSecret(req.user.id, 'alpaca')) }));
+api.get('/brief', requireUser, limit('brief', 10, 60e3), async (req, res) => res.json(await briefFor(req.user.id, { ai: req.query.ai === '1' })));
+api.post('/brief', limit('brief', 10, 60e3), async (req, res) => res.json({ sections: await buildBrief({ holdings: req.body?.holdings, watch: (Array.isArray(req.body?.watch) ? req.body.watch : []).filter((s) => SYMBOL.test(s)) }) }));
+api.get('/setup', (_req, res) => res.json(setup.status()));
+api.post('/setup', limit('setup', 20, 60e3), async (req, res) => res.json(await setup.save(req.body)));
 api.post('/ai/chat', requireUser, limit('ai', 8, 60e3), ai.chat);
 
 api.use((_req, _res, next) => next(new HttpError(404, 'Not found')));

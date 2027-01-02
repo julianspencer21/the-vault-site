@@ -16,7 +16,7 @@ The first start downloads full price history for roughly 700 companies and takes
 
 ## Download version
 
-`bash desktop/build.sh` makes `VaultScope.zip`, which starts with a double-click on Windows and Mac. It runs on that computer only (127.0.0.1) and keeps its data outside the folder.
+`bash desktop/build.sh` makes `VaultScope.zip`, which starts with a double-click on Windows and Mac. It runs on that computer only (127.0.0.1), needs no account and keeps its data outside the folder. Keys for Vault AI, Google sign-in and X are added on the Connections page.
 
 ## Put it on Railway
 
@@ -46,6 +46,9 @@ If Yahoo limits the server's address, prices and grades fall back to its public 
 | `server/demo.js` | Simulated provider used by `npm run demo` and tests |
 | `server/scanner.js` | Universe, daily scan, rolling live re-grade |
 | `server/alerts.js` | The bot: alert rules, new-setup announcements, Discord webhook |
+| `server/calendar.js` | Earnings and economic releases from Nasdaq's public calendars |
+| `server/brief.js` | The daily brief |
+| `server/setup.js` | Key setup on the Connections page, download version only |
 | `server/ai.js` | Vault AI |
 | `public/js/card.js` | The share card |
 | `public/` | Frontend, no build step |

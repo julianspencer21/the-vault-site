@@ -39,6 +39,7 @@ const P = {
   home: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6', pulse: 'M3 12h4l3-8 4 16 3-8h4', news: 'M4 5h13v14H4zM17 9h3v8a2 2 0 01-2 2M7 9h7M7 13h7M7 16h4', target: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 12h.01', layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', chart: 'M4 4v16h16M8 15l4-5 3 3 5-7', star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z',
   pie: 'M12 3a9 9 0 109 9h-9zM15 3.5A9 9 0 0120.5 9H15z', book: 'M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM5 18a2 2 0 012-2h12M9 8h6', play: 'M7 4l13 8-13 8z', flask: 'M9 3h6M10 3v6l-6 10a1.4 1.4 0 001.2 2h13.6A1.4 1.4 0 0020 19L14 9V3M7.5 15h9', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', spark: 'M12 3l2 6.5L21 12l-7 2.5L12 21l-2-6.5L3 12l7-2.5z', bell: 'M6 10a6 6 0 0112 0c0 6 2 7 2 7H4s2-1 2-7M10 21h4',
   list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', cap: 'M2 9l10-5 10 5-10 5zM6 11.5V17c3 2.5 9 2.5 12 0v-5.5', calc: 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01', chat: 'M4 5h16v11H9l-5 4z', gear: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100', link: 'M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1',
+  grid: 'M4 4h10v9H4zM14 4h6v5h-6zM14 9h6v11h-6zM4 13h10v7H4z', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01', scale: 'M12 4v16M8 20h8M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4.5 4.5', menu: 'M4 7h16M4 12h16M4 17h16', x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14', check: 'M5 12.5l4.5 4.5L19 7.5', half: 'M5 12h14', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', edit: 'M4 20h4L19 9l-4-4L4 16z', cursor: 'M5 4l14 6-6 2.5L10.5 19z', trend: 'M5 19L19 5M5 19h.01M19 5h.01', hline: 'M3 12h18', ray: 'M4 17l16-8M4 17h.01', rect: 'M4 7h16v10H4z', fib: 'M4 5h16M4 10h16M4 14h16M4 19h16', eraser: 'M8 20h12M5 14l8-9 6 5-8 10H8z', sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5', moon: 'M20 14A8 8 0 0110 4a8 8 0 1010 10z', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01', info: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8h.01', out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6', max: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', cam: 'M4 7h4l2-3h4l2 3h4v12H4zM12 10a3 3 0 100 6 3 3 0 000-6z',
 };
 export const icon = (n) => raw(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n] || P.info}"/></svg>`);
@@ -86,9 +87,9 @@ export async function api(path, opts = {}) {
 // ---- saved data: the account when signed in, this browser otherwise ----
 export const state = { user: null, cfg: {} };
 const DEFAULTS = {
-  settings: { theme: 'dark', density: 'comfortable', updown: 'green', tf: '1d', start: 'dashboard', account: 25000, risk: 1, maxPos: 20, minDD: 40, discordWebhook: '' },
+  settings: { theme: 'dark', density: 'comfortable', updown: 'green', tf: '1d', start: 'dashboard', account: 25000, risk: 1, maxPos: 20, minDD: 40, discordWebhook: '', popups: false },
   watchlists: { active: 'main', lists: [{ id: 'main', name: 'Main', symbols: ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META'] }] },
-  portfolio: { holdings: [], cash: 0 }, journal: { trades: [] }, alerts: { rules: [], bot: { on: true, min: 'B' } }, drawings: {}, props: { accounts: [] }, learn: { done: [] },
+  portfolio: { holdings: [], cash: 0 }, journal: { trades: [] }, alerts: { rules: [], bot: { on: true, min: 'B' }, brief: { on: false, ai: true } }, drawings: {}, props: { accounts: [] }, learn: { done: [] },
   chart: { ma20: false, ma50: true, ma200: true, bb: false, vol: true, rsi: true, macd: false, fib: true, zones: true, div: true, log: false },
 };
 const docs = {}, dirty = new Set();

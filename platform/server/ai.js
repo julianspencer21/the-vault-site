@@ -7,7 +7,12 @@ import { analyze, listing, liveRow, rows } from './scanner.js';
 import { marketHealth } from './market.js';
 import { gradeRank } from '../shared/grade.js';
 
-const client = config.aiEnabled ? new Anthropic() : null;
+let made = null, madeWith;
+/** Built on first use, and again if the key changes on the Connections page. */
+const getClient = () => { if (!config.aiEnabled) return null; if (!made || madeWith !== config.anthropicKey) { made = new Anthropic(config.anthropicKey ? { apiKey: config.anthropicKey } : {}); madeWith = config.anthropicKey; } return made; };
+export const aiReady = () => Boolean(getClient());
+const used = (id) => q('SELECT n FROM ai_usage WHERE user_id = ? AND day = ?').get(id, new Date().toISOString().slice(0, 10))?.n || 0;
+const spend = (id) => q('INSERT INTO ai_usage VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1').run(id, new Date().toISOString().slice(0, 10));
 
 const SYSTEM = `You are Vault AI, the research analyst inside VaultScope, a stock research and swing-trading platform.
 
@@ -43,12 +48,12 @@ export function mentioned(text) {
 }
 
 export async function chat(req, res) {
-  if (!client) throw new HttpError(501, 'Vault AI needs an Anthropic API key on the server (ANTHROPIC_API_KEY)');
+  const client = getClient();
+  if (!client) throw new HttpError(501, 'Vault AI needs an Anthropic API key. Add one on the Connections page, or as ANTHROPIC_API_KEY on a hosted site.');
   const msgs = (Array.isArray(req.body.messages) ? req.body.messages : []).slice(-12).filter((m) => ['user', 'assistant'].includes(m?.role) && typeof m.content === 'string' && m.content.trim()).map((m) => ({ role: m.role, content: m.content.slice(0, 8000) }));
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
   if (msgs.at(-1)?.role !== 'user') throw new HttpError(400, 'Ask a question first');
-  const day = new Date().toISOString().slice(0, 10);
-  if ((q('SELECT n FROM ai_usage WHERE user_id = ? AND day = ?').get(req.user.id, day)?.n || 0) >= config.aiDailyLimit) throw new HttpError(429, `You have used today's ${config.aiDailyLimit} AI requests. The limit resets at midnight UTC.`);
+  if (used(req.user.id) >= config.aiDailyLimit) throw new HttpError(429, `You have used today's ${config.aiDailyLimit} AI requests. The limit resets at midnight UTC.`);
 
   const ctx = req.body.context || {}, data = { now: new Date().toISOString(), simulatedData: config.demo || undefined };
   const syms = [...new Set([...(typeof ctx.symbol === 'string' ? [ctx.symbol.toUpperCase()] : []), ...mentioned(msgs.at(-1).content)])].slice(0, 4);
@@ -66,7 +71,7 @@ export async function chat(req, res) {
   if (json.length > 90000) { delete data.journal?.trades; json = JSON.stringify(data); }
   msgs[msgs.length - 1] = { role: 'user', content: `<vault_data>\n${json.replaceAll('</vault_data', '<\\/vault_data')}\n</vault_data>\n\n${msgs.at(-1).content}` };
 
-  q('INSERT INTO ai_usage VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1').run(req.user.id, day);
+  spend(req.user.id);
   res.set({ 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
   const send = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
   const stream = client.beta.messages.stream({
@@ -86,4 +91,17 @@ export async function chat(req, res) {
     send({ error: e instanceof Anthropic.AuthenticationError ? 'The server\'s Anthropic API key was rejected.' : e instanceof Anthropic.RateLimitError ? 'Vault AI is busy. Try again in a minute.' : 'Vault AI hit an error. Try again.' });
   }
   send({ done: true }); res.end();
+}
+
+/** Rewrites the rule-based daily brief as a short note. Returns null when the day's allowance is used or the model declines. */
+export async function writeBrief(userId, sections) {
+  const client = getClient();
+  if (!client || used(userId) >= config.aiDailyLimit) return null;
+  spend(userId);
+  const final = await client.beta.messages.stream({
+    model: config.aiModel, max_tokens: 4000, output_config: { effort: 'low' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', system: [{ type: 'text', text: SYSTEM }],
+    messages: [{ role: 'user', content: `<vault_data>\n${JSON.stringify(sections).replaceAll('</vault_data', '<\\/vault_data')}\n</vault_data>\n\nWrite my pre-market brief from this data in under 130 words of plain text, no markdown headings. Say what matters most for my stocks today first, then anything to prepare for this week. Use only figures in the data.` }],
+  }).finalMessage();
+  const text = final.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+  return final.stop_reason === 'end_turn' && text ? text : null;
 }

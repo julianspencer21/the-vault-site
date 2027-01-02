@@ -7,6 +7,7 @@ import path from 'node:path';
 const home = os.homedir(), P = process.platform;
 process.env.DATA_DIR ||= path.join(P === 'win32' ? process.env.LOCALAPPDATA || home : P === 'darwin' ? path.join(home, 'Library/Application Support') : path.join(home, '.local/share'), 'VaultScope', 'data');
 process.env.HOST = '127.0.0.1';
+process.env.VAULT_LOCAL = '1';
 const open = (url) => { if (process.env.VAULT_NO_BROWSER) return; const [c, a] = P === 'win32' ? ['explorer.exe', [url]] : P === 'darwin' ? ['open', [url]] : ['xdg-open', [url]]; spawn(c, a, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); };
 const running = (port) => fetch(`http://127.0.0.1:${port}/api/status`, { signal: AbortSignal.timeout(1500) }).then((r) => r.json()).then((j) => 'scan' in j && 'tempStorage' in j, () => false);
 const free = (port) => new Promise((ok) => { const s = createServer().once('error', () => ok(false)).once('listening', () => s.close(() => ok(true))).listen(port, '127.0.0.1'); });
